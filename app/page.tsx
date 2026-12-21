@@ -1,45 +1,24 @@
 "use client";
+import { Checklist } from "./checklist";
+import { Mailbox, Timeline, time } from "./mail";
 import { useState, useRef, useEffect } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
-  Check,
   ChevronRight,
   Clock3,
-  FileText,
   RotateCcw,
   Search,
-  Send,
   Inbox,
   History,
   Files,
   CheckCircle2,
   ArrowRight,
-  Mail,
-  RefreshCw,
-  Undo2,
 } from "lucide-react";
-import {
-  done,
-  waiting,
-  subject,
-  type Customer,
-  type View,
-  type Item,
-} from "../lib/desk";
+import { done, waiting, type Customer, type View } from "../lib/desk";
 
 type Tab = "Requests" | "Outbox" | "Activity";
 const tabs = { Requests: Files, Outbox: Inbox, Activity: History };
-const label = {
-  missing: "Missing",
-  received: "In review",
-  approved: "Approved",
-};
-const time = (n: number) =>
-  new Date(n).toLocaleTimeString("en-CA", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
 const summary = (c: Customer) =>
   done(c) ? "Complete" : waiting(c).length ? "Waiting" : "In review";
 function Stamp({ c }: { c: Customer }) {
@@ -163,57 +142,22 @@ export default function Page() {
       void act("open");
     }
   }, []);
+  // Refresh at the earliest deadline without polling a sleeping database.
+  useEffect(() => {
+    if (!v || busy || error || v.role !== "staff") return;
+    const due = Math.min(
+      ...v.mail.filter((m) => m.status === "queued").map((m) => m.due),
+    );
+    if (!Number.isFinite(due)) return;
+    const timer = setTimeout(
+      () => void act("read"),
+      Math.max(30000, due - Date.now() + 1000),
+    );
+    return () => clearTimeout(timer);
+  }, [v, busy, error]);
   const count = (s: string) => customers.filter((c) => summary(c) === s).length;
   const items = customers.flatMap((c) => c.items);
   const received = items.filter((i) => i.status !== "missing").length;
-  function item(i: Item, k: number) {
-    return (
-      <li key={i.name}>
-        <div className="row">
-          <FileText size={17} />
-          <div>
-            <strong>{i.name}</strong>
-            <small>December 2026</small>
-          </div>
-        </div>
-        <div className="tools">
-          {portal && i.status === "missing" ? (
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => act("submit", k)}
-            >
-              Submit sample <ArrowUpRight />
-            </button>
-          ) : !portal && i.status === "received" ? (
-            <>
-              <button
-                className="approve"
-                disabled={busy}
-                onClick={() => act("approve", k)}
-              >
-                <Check />
-                Approve
-              </button>
-              <button
-                title="Ask for a replacement"
-                aria-label={"Return " + i.name}
-                disabled={busy}
-                onClick={() => act("return", k)}
-              >
-                <Undo2 />
-              </button>
-            </>
-          ) : (
-            <span className={"pill " + i.status}>
-              {i.status === "approved" && <Check />}
-              {label[i.status]}
-            </span>
-          )}
-        </div>
-      </li>
-    );
-  }
   return (
     <>
       <header>
@@ -347,7 +291,12 @@ export default function Page() {
                       : "Everything is in. Your bookkeeper will review the files."}
                   </p>
                 </div>
-                <ul>{c.items.map(item)}</ul>
+                <Checklist
+                  items={c.items}
+                  busy={busy}
+                  act={act}
+                  portal={portal}
+                />
                 <div className="foot">
                   <button
                     className="primary"
@@ -457,7 +406,12 @@ export default function Page() {
                             {c.contact} · Due {c.due}, 2027
                           </p>
                         </div>
-                        <ul>{c.items.map(item)}</ul>
+                        <Checklist
+                          items={c.items}
+                          busy={busy}
+                          act={act}
+                          portal={portal}
+                        />
                         <div className="foot">
                           {waiting(c).length ? (
                             <div className="reminder">
@@ -522,81 +476,18 @@ export default function Page() {
                 </div>
               </>
             ) : tab === "Outbox" ? (
-              <section className="letters">
-                {v.mail.length === 0 && <p>No reminders yet.</p>}
-                {v.mail.map((m, i) => {
-                  const x = customers.find((c) => c.id === m.client)!;
-                  return (
-                    <article className="panel" key={i}>
-                      <div className="caption">
-                        <div className="between">
-                          <Mail />
-                          <span
-                            className={
-                              "pill " +
-                              (m.status === "queued" ? "missing" : "approved")
-                            }
-                          >
-                            {m.status === "simulated"
-                              ? "Simulated delivery"
-                              : m.status === "queued"
-                                ? "Queued · " + time(m.due)
-                                : "Cancelled"}
-                          </span>
-                        </div>
-                        <h3>{subject(x)}</h3>
-                        <p>
-                          To {x.contact} · {x.name}
-                        </p>
-                      </div>
-                      <pre>
-                        {m.body ||
-                          "All requested files arrived before delivery."}
-                      </pre>
-                      <div className="foot">
-                        {m.status === "queued" && (
-                          <button
-                            className="primary"
-                            disabled={busy}
-                            onClick={() => act("run", undefined, x.id)}
-                          >
-                            <Send />
-                            Simulate delivery now
-                          </button>
-                        )}
-                        <button
-                          onClick={() => {
-                            navigate("Requests");
-                            focus(x.id);
-                            detail();
-                          }}
-                        >
-                          Open request
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </section>
+              <Mailbox
+                v={v}
+                busy={busy}
+                act={act}
+                open={(x) => {
+                  navigate("Requests");
+                  focus(x);
+                  detail();
+                }}
+              />
             ) : (
-              <section className="panel history">
-                <div className="between">
-                  <h2>Recent changes</h2>
-                  <button disabled={busy} onClick={() => act("read")}>
-                    <RefreshCw />
-                    Refresh
-                  </button>
-                </div>
-                {v.history.map((h, i) => (
-                  <div className="event" key={i}>
-                    <time>{time(h.at)}</time>
-                    <strong>
-                      {customers.find((x) => x.id === h.client)?.name}
-                    </strong>
-                    <span>{h.text}</span>
-                  </div>
-                ))}
-              </section>
+              <Timeline v={v} busy={busy} act={act} />
             )}
             <footer>
               Demo workspace · Sample records only · No external email{" "}

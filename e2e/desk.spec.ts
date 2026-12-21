@@ -55,3 +55,17 @@ for (const width of [1366, 390]) {
     expect(errors).toEqual([]);
   });
 }
+test("filter, search, return a sample and handle an empty result", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^In review/ }).click();
+  await page.getByRole("button", { name: "Return Bank statement" }).click();
+  await expect(
+    page.getByText("No matching clients.", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.getByRole("searchbox").fill("finch");
+  await expect(page.locator(".customer")).toHaveCount(1);
+  await expect(page.locator("#detail")).toContainText("Missing");
+});

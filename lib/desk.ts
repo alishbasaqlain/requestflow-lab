@@ -109,17 +109,15 @@ export function seed(now = Date.now()): Desk {
     name,
     contact,
     due,
-    items: names
-      .split("|")
-      .map((name, i) => ({
-        name,
-        status:
-          state[i] === "a"
-            ? "approved"
-            : state[i] === "r"
-              ? "received"
-              : "missing",
-      })),
+    items: names.split("|").map((name, i) => ({
+      name,
+      status:
+        state[i] === "a"
+          ? "approved"
+          : state[i] === "r"
+            ? "received"
+            : "missing",
+    })),
   }));
   const d: Desk = { customers, mail: [], history: [] };
   apply(d, { action: "queue", client: "alder" }, null, now);
@@ -186,7 +184,9 @@ export function apply(
       d,
       c,
       now,
-      "Reminder queued for " + waiting(c).length + " missing item(s).",
+      "Reminder queued for " +
+        waiting(c).length +
+        (waiting(c).length === 1 ? " missing item." : " missing items."),
     );
     return;
   }

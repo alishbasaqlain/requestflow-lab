@@ -96,6 +96,13 @@ export function desk(
     if (!row) throw expired();
     let data: Desk = row.data;
     let invite: string | undefined;
+    if (!cmd && kind === "staff" && dispatch(data, Date.now()) > 0) {
+      await tx.query(
+        "UPDATE workspaces SET data=$1,revision=revision+1 WHERE id=$2",
+        [data, row.id],
+      );
+      row.revision++;
+    }
     if (cmd) {
       if (row.revision !== expected)
         throw new Fault(
@@ -108,7 +115,7 @@ export function desk(
         if (!data.customers.some((c) => c.id === cmd.client))
           throw new Fault(404, "Client not found.");
         await tx.query(
-          "DELETE FROM passes WHERE workspace=$1 AND client=$2 AND kind='invite'",
+          "DELETE FROM passes WHERE workspace=$1 AND client=$2 AND kind IN ('invite','client')",
           [row.id, cmd.client],
         );
         invite = await issue(tx, row.id, "invite", cmd.client);
